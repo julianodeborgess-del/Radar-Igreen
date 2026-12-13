@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RADAR iGREEN MG</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--g:#50B044;--gd:#237A32;--gl:#A3D85A;--ink:#252B27;--bg:#F1F5EF;--mut:#66706a}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--gd);color:#fff;display:flex;gap:12px;align-items:center;padding:10px 16px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0 auto 0 0;letter-spacing:.3px}header h1 span{color:var(--gl)}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button{background:transparent;color:#fff;border:1px solid #ffffff66;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}nav button.on{background:#fff;color:var(--gd);font-weight:600}
+main{padding:12px;max-width:1600px;margin:auto}section[hidden]{display:none}
+.card{background:#fff;border-radius:10px;padding:12px;border:1px solid #dfe6dc}
+.btn{border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;background:var(--g);color:#fff}.btn:hover{background:var(--gd)}
+.btn.alt{background:#fff;color:var(--gd);border:1px solid var(--g)}.btn.sm{padding:3px 8px;font-size:12px}.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gl)}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #c5cfc2;border-radius:8px;background:#fff;max-width:100%}textarea{width:100%}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.bar input{flex:1;min-width:220px}
+#msg>div{padding:9px 12px;border-radius:8px;margin-bottom:10px;background:#e8f3e5;border:1px solid var(--g)}#msg .err{background:#fdecea;border-color:#d9534f}#msg .warn{background:#fff7d6;border-color:#E6B800}
+.grid{display:grid;grid-template-columns:270px minmax(300px,1fr) minmax(300px,1fr);gap:12px;align-items:start}
+#list{max-height:76vh;overflow:auto}#map{height:76vh;border-radius:8px}.mt{display:none}
+.lead{border-bottom:1px solid #e6ece3;padding:9px 2px}.lead b{font-size:14px}.mut{color:var(--mut);font-size:12.5px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;color:#fff;font-size:12px;font-weight:600}
+.acts{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+fieldset{border:1px solid #dfe6dc;border-radius:8px;margin:0 0 10px;padding:6px 10px}legend{font-weight:600;color:var(--gd)}
+label.ck{display:block;font-size:13px}label.fl{display:block;margin-bottom:8px;font-size:13px}label.fl input,label.fl select{display:block;width:100%}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px;border-bottom:1px solid #e6ece3;vertical-align:top;font-size:13px}th{background:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}.kpi b{display:block;font-size:26px;color:var(--gd)}
+.row{display:grid;grid-template-columns:150px 1fr 40px;gap:8px;align-items:center;margin:4px 0}.row i{display:block;height:14px;border-radius:4px}
+dialog{border:0;border-radius:12px;max-width:720px;width:94vw;padding:16px}dialog::backdrop{background:#0006}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+footer{padding:12px;text-align:center;color:var(--mut);font-size:12px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}.mt{display:flex;gap:6px;margin-bottom:8px}body.m #list{display:none}body:not(.m) #mapw{display:none}.two{grid-template-columns:1fr}#map{height:60vh}}
+</style></head><body>
+<header><h1>RADAR <span>iGREEN</span> MG</h1>
+<nav id="nav"><button data-v="busca" class="on">Prospecção</button><button data-v="cart">Carteira e rotas</button><button data-v="dash">Dashboard</button><button data-v="cfg">Dados e backup</button></nav></header>
+<main>
+<section id="v-busca">
+ <div class="card bar"><input id="city" list="munis" placeholder="Município de Minas Gerais (ex.: Barbacena)" autocomplete="off"><datalist id="munis"></datalist>
+ <button class="btn" data-a="go">Pesquisar Empresas</button><button class="btn alt" data-a="upd">Atualizar consulta</button></div>
+ <div id="msg"></div>
+ <div class="mt"><button class="btn alt" data-a="tl">Lista</button><button class="btn alt" data-a="tm">Mapa</button></div>
+ <div class="grid"><aside class="card" id="filt"></aside><div class="card" id="list"></div><div class="card" id="mapw"><div id="map"></div></div></div>
+</section>
+<section id="v-cart" hidden></section><section id="v-dash" hidden></section><section id="v-cfg" hidden></section>
+</main>
+<footer>Mapa e dados de estabelecimentos: © colaboradores do OpenStreetMap (ODbL). Pontuação = triagem por potencial, não confirma valor de conta de energia.</footer>
+<dialog id="dlg"></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const GR={ind:'Indústria',com:'Comércio',srv:'Serviços e outros'};
+const STATUS=['Novo lead','Selecionado para visita','Visita realizada','Primeiro contato','Interessado','Aguardando conta','Conta recebida','Em análise','Proposta apresentada','Cadastro realizado','Não interessado'];
+// [grupo,id,rótulo,seletores OSM,peso-base 0-100]
+const CATS=[
+['ind','fab','Fábricas em geral',['man_made=works'],85],['ind','gal','Galpões industriais',['building=industrial|warehouse'],68],
+['ind','met','Metalurgia / serralheria',['craft=metal_construction|blacksmith|welder'],70],['ind','mov','Marcenaria / móveis',['craft=carpenter|furniture_maker'],55],
+['ind','ali','Alimentos e bebidas (produção)',['craft=brewery|distillery|winery|confectionery|bakery','industrial=brewery|dairy|bakery'],65],
+['ind','frg','Frigoríficos / câmaras frias',['industrial=slaughterhouse|cold_storage'],90],
+['com','sup','Supermercados',['shop=supermarket'],80],['com','mer','Mercados / mercearias',['shop=convenience|greengrocer'],45],['com','ata','Atacadistas',['shop=wholesale'],75],
+['com','aco','Açougues',['shop=butcher'],62],['com','pad','Padarias / confeitarias',['shop=bakery|pastry|confectionery'],60],['com','res','Restaurantes',['amenity=restaurant'],50],
+['com','lan','Lanchonetes / cafés',['amenity=fast_food|cafe'],35],['com','dis','Distribuidoras de bebidas',['shop=beverages'],55],['com','shp','Centros comerciais',['shop=mall'],72],
+['srv','hot','Hotéis e pousadas',['tourism=hotel|motel|hostel|guest_house'],65],['srv','hos','Hospitais',['amenity=hospital'],88],['srv','cli','Clínicas',['amenity=clinic|dentist|doctors'],40],
+['srv','aca','Academias',['leisure=fitness_centre'],60],['srv','lav','Lavanderias',['shop=laundry'],62],['srv','ofi','Oficinas / centros automotivos',['shop=car_repair'],30],['srv','pos','Postos de combustível',['amenity=fuel'],40]];
+const BILL={0:0,1000:35,2000:50,3000:65,5000:80};
+const cls=s=>s>=80?['Potencial muito alto','#237A32','vh']:s>=60?['Potencial alto','#50B044','h']:s>=35?['Potencial médio','#E6B800','m']:['Potencial baixo','#8A8F8B','l'];
+const IBGE='https://servicodados.ibge.gov.br/api/v1/localidades/estados/31/municipios';
+let S={leads:{},cache:{},munis:[],route:[],cityId:null,city:'',endpoint:'https://overpass-api.de/api/interpreter',sel:CATS.map(c=>c[1]),f:{cl:{vh:1,h:1,m:1,l:1},bill:0,q:'',cat:'',st:'',w:0}},map,layer,last=0;
+/* ---------- persistência (IndexedDB) ---------- */
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('radar-igreen-mg',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function load(){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get('s');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch{return null}}
+let tm;function save(){clearTimeout(tm);tm=setTimeout(async()=>{try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(JSON.parse(JSON.stringify(S)),'s')}catch(e){msg('Não foi possível salvar no navegador. Exporte um backup em "Dados e backup".','warn')}},300)}
+/* ---------- util ---------- */
+function msg(t,k='',retry){$('#msg').innerHTML=t?`<div class="${k}">${t}${retry?' <button class="btn sm" data-a="go">Tentar novamente</button>':''}</div>`:''}
+const catOf=t=>{for(const c of CATS)for(const s of c[3]){const[k,v]=s.split('=');if(t[k]&&v.split('|').includes(t[k]))return c}return null};
+const sel=s=>{const[k,v]=s.split('=');return v.includes('|')?`["${k}"~"^(${v})$"]`:`["${k}"="${v}"]`};
+function buildQ(city,cats){const p=cats.flatMap(c=>c[3].map(s=>`nwr(area.a)${sel(s)}["name"];`)).join('');
+return `[out:json][timeout:45];area["ISO3166-2"="BR-MG"]->.mg;rel["boundary"="administrative"]["admin_level"="8"]["name"="${city.replace(/"/g,'\\"')}"](area.mg);map_to_area->.a;(${p});out center tags;`}
+function score(t,c){let s=c[4],ev=0;const why=[`Segmento "${c[2]}": base ${s}`];const add=(n,m)=>{s+=n;ev++;why.push(`${m}: +${n}`)};
+if(/24\/7/.test(t.opening_hours||''))add(8,'Funciona 24h (opening_hours)');
+if(t.refrigeration||t.cold_storage||t.industrial==='cold_storage')add(10,'Refrigeração/câmara fria documentada');
+if(+t['building:levels']>=3)add(4,'Edifício com 3+ pavimentos');
+if(+t.beds>=50)add(8,'50+ leitos informados');if(+t.rooms>=20)add(8,'20+ quartos informados');
+if(parseFloat(t.floor_area||t.area)>=1000)add(8,'Área informada ≥ 1.000 m²');
+if(t.brand||t.operator)add(4,'Marca/rede ou operador identificado');
+s=Math.max(0,Math.min(100,s));return{score:s,why:why.join('; ')+'. Heurística de triagem: não é consumo medido.',conf:ev>=3?'alta':ev>=1?'média':'baixa (só pelo segmento)'}}
+function ingest(els,m,cats){const seen=new Set(),now=new Date().toISOString();let n=0;
+for(const e of els){const t=e.tags||{};if(!t.name)continue;const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;
+const c=catOf(t);if(!c||!cats.includes(c))continue;const key=norm(t.name)+lat.toFixed(3)+lon.toFixed(3);if(seen.has(key))continue;seen.add(key);
+const id='osm'+e.type[0]+e.id,sc=score(t,c),old=S.leads[id]||{};
+const addr=[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', ');
+S.leads[id]={status:'Novo lead',fav:false,wallet:false,notes:'',visit:'',next:'',bill:'nao',kwh:'',tarifa:'',razao:'',cnpj:'',added:now,...old,
+id,name:t.name,catId:c[1],catLabel:c[2],group:c[0],lat,lon,addr:addr||'(endereço não cadastrado no OSM)',bairro:t['addr:suburb']||t['addr:neighbourhood']||'',city:m.nome,cityId:m.id,
+phone:t.phone||t['contact:phone']||'',site:t.website||t['contact:website']||'',tags:t,...sc,src:'OpenStreetMap / Overpass',date:now};n++}
+return n}
+/* ---------- busca ---------- */
+async function pesquisar(force){const nm=norm($('#city').value.replace(/\s*[-–,\/]\s*MG\s*$/i,'').trim()),m=S.munis.find(x=>norm(x.nome)===nm);
+if(!S.munis.length)return msg('A lista de municípios do IBGE não carregou, então a busca não pode rodar. Isso acontece na página publicada no Claude, que bloqueia acesso a outros sites. Hospede este arquivo em um site comum (ex.: GitHub Pages) ou abra-o no computador.','err');
+if(!m)return msg('Escolha um município de Minas Gerais da lista de sugestões.','err');
+const cats=CATS.filter(c=>S.sel.includes(c[1]));if(!cats.length)return msg('Marque ao menos uma categoria.','err');
+const key=m.id+'|'+S.sel.join(','),c=S.cache[key];S.cityId=m.id;S.city=m.nome;
+if(c&&!force&&Date.now()-c<864e5){render();msg(`Exibindo resultados salvos da consulta de ${new Date(c).toLocaleString('pt-BR')}. Use "Atualizar consulta" para buscar de novo.`);return save()}
+const w=6000-(Date.now()-last);if(w>0){msg('Aguardando intervalo mínimo entre consultas (política de uso do Overpass)…');await sleep(w)}
+last=Date.now();msg(`Consultando OpenStreetMap/Overpass para ${esc(m.nome)}… pode levar até 90 s.`);
+const to=0,EPS=[S.endpoint,'https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'].filter((x,i,a)=>x&&a.indexOf(x)===i);
+let n=0,fail=0,lastErr;const groups=['ind','com','srv'].map(g=>cats.filter(c=>c[0]===g)).filter(g=>g.length);
+try{for(let gi=0;gi<groups.length;gi++){const gc=groups[gi];msg(`Consultando OpenStreetMap em ${esc(m.nome)}: parte ${gi+1} de ${groups.length} (${GR[gc[0][0]]}). Pode levar até 1 minuto por parte.`);let j=null;
+for(const ep of EPS){const ctl=new AbortController(),t2=setTimeout(()=>ctl.abort(),50000);try{const r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(buildQ(m.nome,gc)),signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);const x=await r.json();if(x.remark&&/error|timed out|out of memory/i.test(x.remark))throw new Error(x.remark);j=x;break}catch(e){lastErr=e}finally{clearTimeout(t2)}}
+if(j){n+=ingest(j.elements||[],m,gc);render();save()}else fail++;
+if(gi<groups.length-1)await sleep(3000)}
+if(fail&&n){msg(`Resultado parcial: ${n} estabelecimentos. ${fail} parte(s) da busca falharam (servidor ocupado). Clique em Atualizar consulta para completar.`,'warn');return}
+if(fail)throw lastErr||new Error('sem resposta');
+S.cache[key]=Date.now();render();save();
+msg(n?`${n} estabelecimentos mapeados no OpenStreetMap em ${esc(m.nome)} (consulta de ${new Date().toLocaleString('pt-BR')}). A cobertura do OSM é incompleta: a ausência de uma empresa aqui não significa que ela não exista.`:`Nenhum estabelecimento com nome foi retornado para as categorias marcadas. Isso pode refletir pouca cobertura do OSM nesta cidade.`,n?'':'warn')}
+catch(e){msg(`A consulta falhou (${esc(e.name==='AbortError'?'tempo esgotado':e.message)}). Isso <b>não</b> indica ausência de empresas: o serviço pode estar ocupado ou indisponível. Tente de novo ou troque o endereço do Overpass em "Dados e backup".`,'err',1)}finally{clearTimeout(to)}}
+/* ---------- filtros e render ---------- */
+function filtered(){const f=S.f,q=norm(f.q);return Object.values(S.leads).filter(l=>l.cityId==S.cityId&&f.cl[cls(l.score)[2]]&&l.score>=BILL[f.bill]&&(!f.cat||l.catId==f.cat)&&(!f.st||l.status==f.st)&&(!f.w||l.wallet)&&(!q||norm(l.name+' '+l.addr).includes(q))).sort((a,b)=>b.score-a.score)}
+function drawFilt(){const f=S.f;$('#filt').innerHTML=`<fieldset><legend>Categorias da busca</legend>${Object.entries(GR).map(([g,n])=>`<b>${n}</b>${CATS.filter(c=>c[0]==g).map(c=>`<label class="ck"><input type="checkbox" data-s="${c[1]}" ${S.sel.includes(c[1])?'checked':''}> ${c[2]}</label>`).join('')}`).join('')}<div class="mut">Mude e clique em Pesquisar.</div></fieldset>
+<fieldset><legend>Filtrar resultados</legend>${[['vh','Muito alto'],['h','Alto'],['m','Médio'],['l','Baixo']].map(([k,n])=>`<label class="ck"><input type="checkbox" data-c="${k}" ${f.cl[k]?'checked':''}> ${n}</label>`).join('')}
+<label class="fl">Triagem por possível conta<select data-f="bill">${[[0,'Todas as empresas'],[1000,'Possivelmente acima de R$ 1.000'],[2000,'Possivelmente acima de R$ 2.000'],[3000,'Possivelmente acima de R$ 3.000'],[5000,'Possivelmente acima de R$ 5.000']].map(([v,n])=>`<option value="${v}" ${f.bill==v?'selected':''}>${n}</option>`).join('')}</select></label>
+<div class="mut">Triagem por potencial; o valor real só se confirma com a fatura.</div>
+<label class="fl">Categoria<select data-f="cat"><option value="">Todas</option>${CATS.map(c=>`<option value="${c[1]}" ${f.cat==c[1]?'selected':''}>${c[2]}</option>`).join('')}</select></label>
+<label class="fl">Status<select data-f="st"><option value="">Todos</option>${STATUS.map(s=>`<option ${f.st==s?'selected':''}>${s}</option>`).join('')}</select></label>
+<label class="fl">Nome ou endereço<input data-f="q" value="${esc(f.q)}"></label><label class="ck"><input type="checkbox" data-w="1" ${f.w?'checked':''}> Só carteira</label></fieldset>
+<button class="btn alt sm" data-a="csvf">Exportar CSV (filtrados)</button>`}
+function render(){const L=filtered(),f=S.f;
+$('#list').innerHTML=!S.city?'<p>Escolha um município e clique em <b>Pesquisar Empresas</b>.</p>':`<b>${esc(S.city)}</b>: ${L.length} empresas${L.length>300?' (mostrando as 300 de maior pontuação; use os filtros)':''}`+L.slice(0,300).map(l=>{const c=cls(l.score);return `<div class="lead"><b>${esc(l.name)}</b> <span class="tag" style="background:${c[1]}">${l.score}</span><div class="mut">${esc(l.catLabel)} · ${c[0]} · ${esc(l.status)}</div><div class="mut">${esc(l.addr)}${l.bairro?' — '+esc(l.bairro):''}${l.phone?' · '+esc(l.phone):''}</div>
+<div class="acts"><button class="btn sm" data-a="det" data-id="${l.id}">Detalhes</button><button class="btn sm alt" data-a="wal" data-id="${l.id}">${l.wallet?'✓ Na carteira':'+ Carteira'}</button><button class="btn sm alt" data-a="fav" data-id="${l.id}">${l.fav?'★':'☆'}</button><a class="btn sm alt" target="_blank" rel="noopener" style="text-decoration:none" href="${gm(l)}">Google Maps</a></div></div>`}).join('');
+if(!map){map=L_init()}layer.clearLayers();const b=[];
+L.forEach(l=>{const c=cls(l.score);const m=window.L.circleMarker([l.lat,l.lon],{radius:7,color:'#fff',weight:1.5,fillColor:c[1],fillOpacity:.95}).bindPopup(`<b>${esc(l.name)}</b><br>${esc(l.catLabel)}<br>${esc(l.addr)}${l.phone?'<br>Tel.: '+esc(l.phone):''}<br>${c[0]} (${l.score}) · ${esc(l.status)}<br><button data-a="det" data-id="${l.id}">Detalhes</button> <a target="_blank" rel="noopener" href="${gm(l)}">Google Maps</a>`);layer.addLayer(m);b.push([l.lat,l.lon])});
+if(b.length)map.fitBounds(b,{padding:[20,20],maxZoom:16})}
+const gm=l=>`https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}`;
+function L_init(){const m=window.L.map('map',{preferCanvas:true}).setView([-19.9,-44.0],7);window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(m);layer=window.L.layerGroup().addTo(m);return m}
+/* ---------- ficha ---------- */
+function det(id){const l=S.leads[id];if(!l)return;const T=l.tags||{},c=cls(l.score),soc=['contact:instagram','instagram','contact:facebook','facebook'].map(k=>T[k]).filter(Boolean);
+const est=(+l.kwh&&+l.tarifa)?`Estimativa: R$ ${(l.kwh*l.tarifa).toLocaleString('pt-BR',{minimumFractionDigits:2})} (kWh informado × tarifa informada; sem impostos, bandeiras e demanda).`:'';
+$('#dlg').innerHTML=`<h2 style="margin-top:0">${esc(l.name)}</h2><p><span class="tag" style="background:${c[1]}">${c[0]} · ${l.score}/100</span> Confiança: ${esc(l.conf)}</p><p class="mut">${esc(l.why)}</p>
+<p><b>${esc(l.catLabel)}</b><br>${esc(l.addr)}${l.bairro?', '+esc(l.bairro):''} — ${esc(l.city)}/MG<br>Coordenadas: ${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}<br>Telefone: ${esc(l.phone)||'não encontrado na fonte'} · Site: ${l.site?`<a href="${esc(l.site)}" target="_blank" rel="noopener">${esc(l.site)}</a>`:'não encontrado'}<br>Redes: ${soc.map(esc).join(', ')||'não encontradas'}<br><span class="mut">Origem: ${esc(l.src)} · consulta em ${new Date(l.date).toLocaleString('pt-BR')}</span></p>
+<div class="two"><label class="fl">Razão social<input data-m="razao" value="${esc(l.razao)}" placeholder="não informado"></label><label class="fl">CNPJ<input data-m="cnpj" value="${esc(l.cnpj)}" placeholder="não informado"></label>
+<label class="fl">Status<select data-m="status">${STATUS.map(s=>`<option ${l.status==s?'selected':''}>${s}</option>`).join('')}</select></label><label class="fl">Data da visita<input type="date" data-m="visit" value="${esc(l.visit)}"></label>
+<label class="fl">Conta de energia<select data-m="bill">${[['nao','Não informado'],['est','Estimado'],['conf','Confirmado (fatura)']].map(([v,n])=>`<option value="${v}" ${l.bill==v?'selected':''}>${n}</option>`).join('')}</select></label><label class="fl">Próxima ação<input data-m="next" value="${esc(l.next)}"></label>
+<label class="fl">Consumo mensal (kWh), se tiver fonte<input type="number" data-m="kwh" value="${esc(l.kwh)}"></label><label class="fl">Tarifa (R$/kWh) informada<input type="number" step="0.01" data-m="tarifa" value="${esc(l.tarifa)}"></label></div>
+<p class="mut">${l.bill=='nao'?'Consumo não confirmado. Solicitar fatura ao responsável.':est||'Informe kWh e tarifa para uma estimativa.'}</p>
+<label class="fl">Anotações<textarea rows="3" data-m="notes">${esc(l.notes)}</textarea></label>
+<div class="acts"><button class="btn" data-a="msave" data-id="${id}">Salvar</button><button class="btn alt" data-a="mclose">Fechar</button></div>`;$('#dlg').showModal()}
+/* ---------- carteira e rotas ---------- */
+function drawCart(){const W=Object.values(S.leads).filter(l=>l.wallet).sort((a,b)=>b.fav-a.fav||b.score-a.score),R=S.route.map(i=>S.leads[i]).filter(Boolean);
+$('#v-cart').innerHTML=`<div class="card"><h3 style="margin-top:0">Rota de visitas (${R.length})</h3>${R.length?`<table>${R.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.name)}<div class="mut">${esc(l.addr)}</div></td><td><button class="btn sm alt" data-a="up" data-id="${l.id}">↑</button> <button class="btn sm alt" data-a="dn" data-id="${l.id}">↓</button> <button class="btn sm alt" data-a="vis" data-id="${l.id}">Marcar visitada</button> <button class="btn sm alt" data-a="rt" data-id="${l.id}">Tirar</button></td></tr>`).join('')}</table><p><button class="btn" data-a="route">Abrir rota no Google Maps</button> <span class="mut">A ordem é a que você definiu; o app não calcula o melhor caminho.</span></p>`:'<p class="mut">Marque empresas da carteira com "Rota" para montar a sequência.</p>'}</div>
+<div class="card" style="margin-top:12px;overflow:auto"><h3 style="margin-top:0">Carteira (${W.length})</h3>${W.length?`<table><tr><th>Empresa</th><th>Status</th><th>Visita</th><th>Próxima ação</th><th>Rota</th><th></th></tr>${W.map(l=>`<tr><td>${l.fav?'★ ':''}<b>${esc(l.name)}</b><div class="mut">${esc(l.city)} · ${esc(l.catLabel)} · ${l.score}</div></td><td><select class="f" data-f2="status" data-id="${l.id}">${STATUS.map(s=>`<option ${l.status==s?'selected':''}>${s}</option>`).join('')}</select></td><td><input type="date" class="f" data-f2="visit" data-id="${l.id}" value="${esc(l.visit)}"></td><td><input class="f" data-f2="next" data-id="${l.id}" value="${esc(l.next)}"></td><td><input type="checkbox" data-a="rt" data-id="${l.id}" ${S.route.includes(l.id)?'checked':''}></td><td><button class="btn sm" data-a="det" data-id="${l.id}">Ficha</button> <button class="btn sm alt" data-a="wal" data-id="${l.id}">Remover</button></td></tr>`).join('')}</table>`:'<p class="mut">A carteira está vazia. Use "+ Carteira" na lista de empresas.</p>'}</div>`}
+/* ---------- dashboard ---------- */
+function bars(o,colors){const mx=Math.max(1,...Object.values(o));return Object.entries(o).map(([k,v])=>`<div class="row"><span>${esc(k)}</span><i style="width:${v/mx*100}%;background:${colors?.[k]||'#50B044'}"></i><b>${v}</b></div>`).join('')}
+function drawDash(){const A=Object.values(S.leads),n=s=>A.filter(l=>l.status==s).length,cl={};['Potencial muito alto','Potencial alto','Potencial médio','Potencial baixo'].forEach(k=>cl[k]=0);A.forEach(l=>cl[cls(l.score)[0]]++);
+const st={};STATUS.forEach(s=>st[s]=n(s));const cat={};A.forEach(l=>cat[l.catLabel]=(cat[l.catLabel]||0)+1);
+const cc={'Potencial muito alto':'#237A32','Potencial alto':'#50B044','Potencial médio':'#E6B800','Potencial baixo':'#8A8F8B'};
+const K=[['Empresas encontradas',A.length],['Leads novos',n('Novo lead')],['Selecionadas p/ visita',n('Selecionado para visita')],['Visitadas',n('Visita realizada')],['Interessadas',n('Interessado')],['Enviaram fatura',n('Conta recebida')],['Clientes cadastrados',n('Cadastro realizado')]];
+$('#v-dash').innerHTML=A.length?`<div class="kpis">${K.map(([a,b])=>`<div class="card kpi"><b>${b}</b>${a}</div>`).join('')}</div><div class="card"><h3 style="margin-top:0">Potencial</h3>${bars(cl,cc)}</div><div class="card" style="margin-top:12px"><h3 style="margin-top:0">Status</h3>${bars(st)}</div><div class="card" style="margin-top:12px"><h3 style="margin-top:0">Categorias</h3>${bars(cat)}</div>`:'<div class="card">Ainda não há dados. Faça uma pesquisa por município.</div>'}
+function drawCfg(){$('#v-cfg').innerHTML=`<div class="card"><h3 style="margin-top:0">Dados e backup</h3><p>Os dados ficam só neste navegador (IndexedDB). Limpar dados do navegador apaga a carteira: exporte backups com frequência.</p>
+<p><button class="btn" data-a="bk">Exportar backup (JSON)</button> <label class="btn alt" style="display:inline-block">Importar backup<input type="file" accept=".json" data-a2="imp" hidden></label> <button class="btn alt" data-a="csva">Exportar CSV (todas)</button> <button class="btn alt" data-a="clr">Apagar tudo</button></p>
+<label class="fl">Endereço do Overpass (troque se estiver indisponível)<input data-cfg="endpoint" value="${esc(S.endpoint)}"></label><p class="mut">Alternativa: https://overpass.kumi.systems/api/interpreter</p></div>`}
+/* ---------- CSV / backup ---------- */
+function csv(list){const h=['Nome','Categoria','Endereço','Cidade','Telefone','Site','CNPJ','Pontuação','Classe de potencial','Status','Observações','Data de inclusão','Latitude','Longitude','Origem'];
+const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return '\ufeff'+[h.map(q).join(';'),...list.map(l=>[l.name,l.catLabel,l.addr,l.city,l.phone,l.site,l.cnpj,l.score,cls(l.score)[0],l.status,l.notes,l.added.slice(0,10),l.lat,l.lon,l.src].map(q).join(';'))].join('\r\n')}
+async function dl(name,txt,type){try{if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}const d=await claude.use('downloads');if(!d)return msg('Download indisponível nesta visualização.','warn');await d.save({filename:name,data:new Blob([txt],{type})})}catch(e){msg('O download não foi concluído.','warn')}}
+/* ---------- eventos ---------- */
+const act={go:()=>pesquisar(false),upd:()=>pesquisar(true),tl:()=>document.body.classList.remove('m'),tm:()=>{document.body.classList.add('m');setTimeout(()=>map.invalidateSize(),50)},
+det:(i)=>det(i),mclose:()=>$('#dlg').close(),
+msave:i=>{const l=S.leads[i];document.querySelectorAll('[data-m]').forEach(e=>l[e.dataset.m]=e.value);save();$('#dlg').close();refresh()},
+fav:i=>{S.leads[i].fav=!S.leads[i].fav;save();refresh()},wal:i=>{const l=S.leads[i];l.wallet=!l.wallet;if(!l.wallet)S.route=S.route.filter(x=>x!=i);save();refresh()},
+rt:i=>{S.route=S.route.includes(i)?S.route.filter(x=>x!=i):[...S.route,i];save();drawCart()},
+up:i=>mv(i,-1),dn:i=>mv(i,1),vis:i=>{const l=S.leads[i];l.status='Visita realizada';l.visit=new Date().toISOString().slice(0,10);save();drawCart()},
+route:()=>{const R=S.route.map(i=>S.leads[i]).filter(Boolean);if(!R.length)return;if(R.length>10)msg('O Google Maps aceita até 9 paradas intermediárias; as primeiras 10 serão usadas.','warn');const P=R.slice(0,10).map(l=>`${l.lat},${l.lon}`);
+window.open(`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${P[P.length-1]}${P.length>1?'&waypoints='+P.slice(0,-1).join('%7C'):''}`,'_blank','noopener')},
+csvf:()=>dl('radar-igreen-filtrados.csv',csv(filtered()),'text/csv;charset=utf-8'),csva:()=>dl('radar-igreen-todas.csv',csv(Object.values(S.leads)),'text/csv;charset=utf-8'),
+bk:()=>dl('radar-igreen-backup.json',JSON.stringify(S),'application/json'),clr:()=>{if(confirm('Apagar todas as empresas e a carteira deste navegador?')){S.leads={};S.cache={};S.route=[];save();refresh()}}};
+function mv(i,d){const a=S.route,k=a.indexOf(i),j=k+d;if(j<0||j>=a.length)return;[a[k],a[j]]=[a[j],a[k]];save();drawCart()}
+function refresh(){render();drawCart();drawDash();drawFilt()}
+function show(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));if(v=='cart')drawCart();if(v=='dash')drawDash();if(v=='cfg')drawCfg();if(v=='busca'&&map)setTimeout(()=>map.invalidateSize(),50)}
+document.addEventListener('click',e=>{const n=e.target.closest('#nav button');if(n)return show(n.dataset.v);const b=e.target.closest('[data-a]');if(b&&b.tagName!=='INPUT'&&act[b.dataset.a])act[b.dataset.a](b.dataset.id)});
+document.addEventListener('change',e=>{const t=e.target;
+if(t.dataset.a=='rt')return act.rt(t.dataset.id);
+if(t.dataset.s){S.sel=t.checked?[...S.sel,t.dataset.s]:S.sel.filter(x=>x!=t.dataset.s);return save()}
+if(t.dataset.c){S.f.cl[t.dataset.c]=t.checked?1:0;save();return render()}
+if(t.dataset.w){S.f.w=t.checked?1:0;save();return render()}
+if(t.dataset.f){S.f[t.dataset.f]=t.value;save();return render()}
+if(t.dataset.f2){S.leads[t.dataset.id][t.dataset.f2]=t.value;return save()}
+if(t.dataset.cfg){S[t.dataset.cfg]=t.value.trim();return save()}
+if(t.dataset.a2=='imp'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.leads)throw 0;S={...S,...d};save();refresh();msg('Backup importado.')}catch{msg('Arquivo de backup inválido.','err')}};r.readAsText(t.files[0])}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='city')pesquisar(false)});
+/* ---------- início ---------- */
+(async()=>{const d=await load();if(d)S={...S,...d,f:{...S.f,...d.f}};
+$('#city').value=S.city||'';drawFilt();
+const fill=()=>$('#munis').innerHTML=S.munis.map(m=>`<option value="${esc(m.nome)}">`).join('');
+if(S.munis.length)fill();
+try{const r=await fetch(IBGE);if(!r.ok)throw 0;S.munis=(await r.json()).map(m=>({id:m.id,nome:m.nome})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));fill();save()}
+catch{if(!S.munis.length)msg('Não foi possível carregar a lista de municípios do IBGE. Verifique a internet e recarregue a página.','err')}
+refresh()})();
+</script></body></html>
